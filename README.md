@@ -1,85 +1,126 @@
-# Starter Template React + Vite
+# React Context API
 
-Questo repository è uno starter template per creare nuovi progetti React con Vite in modo veloce, ordinato e coerente. L'idea è semplice: invece di rifare ogni volta scaffolding, pulizia del boilerplate e organizzazione iniziale, si parte da una base già pronta.
+## Cos'è il problema che risolve Context?
 
-## Come usare il template
+React passa i dati **dall'alto verso il basso** tramite le `props`.  
+Funziona bene quando padre e figlio sono vicini, ma diventa scomodo quando lo stesso dato (es. tema, utente loggato, carrello) serve in molti punti dell'albero distanti tra loro. Questo problema si chiama **prop drilling**.
 
-Per creare un nuovo progetto a partire da questo repository usa questo comando:
+La **Context API** risolve il prop drilling con l'immagine di un **canale d'acqua**:
 
-```bash
-pnpm dlx tiged classe154/react-starter-template nuovo-progetto
+```
+createContext()   →  scava il canale nel terreno
+ThemeContext      →  il canale stesso (il fiume)
+ThemeProvider     →  la sorgente: chi getta i dati nell'acqua
+value             →  gli oggetti che scorrono nel canale
+useContext()      →  il secchio con cui pescare i dati
+custom hook       →  un pescatore specializzato (con controllo di sicurezza)
 ```
 
-Poi entra nella cartella del progetto, installa le dipendenze e avvia il server di sviluppo:
+![Schema React Context API](React%20Context%20API.png)
 
-```bash
-cd nuovo-progetto
-pnpm install
-pnpm dev
-```
+> **Regola chiave:** il Provider deve stare **a monte** di tutti i componenti
+> che vogliono leggere i dati. Per questo lo mettiamo in cima all'albero in `App.jsx`.
 
-## Perché usare uno starter template
+---
 
-Uno starter template aiuta a:
+## I tre passi della Context API
 
-- partire più velocemente;
-- avere sempre la stessa struttura iniziale;
-- evitare di cancellare ogni volta i file demo di Vite;
-- lavorare in modo più ordinato durante esercizi e progetti.
-
-## Bootstrap già incluso
-
-Nel template è già installato e configurato **Bootstrap 5.3.8**. Sia il CSS sia il bundle JS (con Popper) sono importati in `src/main.jsx`, quindi tutte le classi e i componenti di Bootstrap sono disponibili da subito senza dover aggiungere nulla.
-
-## Struttura di base consigliata
-
-```txt
-src/
-├── assets/
-├── components/
-├── utils/
-├── styles/
-├── App.jsx
-└── main.jsx
-```
-
-Questa struttura è abbastanza semplice per iniziare, ma anche abbastanza ordinata da poter crescere insieme al progetto.
-
-## Perché lasciare `React.StrictMode`
-
-In questo starter `React.StrictMode` resta attivo di default.
-
-La ragione principale è che aiuta React a scovare componenti non puri, cioè componenti che durante il rendering fanno cose che non dovrebbero fare. Inoltre aiuta anche a far emergere errori di cleanup che vedremo più avanti quando studieremo `useEffect`.
-
-Quindi, anche se all'inizio può sembrare un dettaglio in più, in realtà è utile perché ci abitua da subito a scrivere componenti più corretti e più sicuri.
-
-## Esempio di `main.jsx`
+### Passo 1 — Scava il canale
 
 ```jsx
-// src/main.jsx
-// Questo è il punto di ingresso dell'app React.
-// StrictMode resta attivo perché aiuta a trovare
-// componenti non puri e problemi che saranno utili da capire meglio più avanti.
+// contexts/ThemeContext.jsx
+import { createContext } from 'react';
 
-import { StrictMode } from "react";
-import { createRoot } from "react-dom/client";
-
-// Bootstrap CSS
-import "bootstrap/dist/css/bootstrap.min.css";
-// Bootstrap JS
-import "bootstrap/dist/js/bootstrap.bundle.min.js";
-
-import "./styles/index.css";
-
-import App from "./App.jsx";
-
-createRoot(document.getElementById("root")).render(
-  <StrictMode>
-    <App />
-  </StrictMode>
-);
+const ThemeContext = createContext(null);
+//                                 ^^^
+// null = valore di fallback se manca il Provider a monte
+// (il nostro custom hook lo usa come segnale di errore)
 ```
 
-## Nota didattica
+### Passo 2 — Definisci la sorgente (Provider)
 
-Per ora non è necessario conoscere tutti i dettagli tecnici di `StrictMode`. In questa fase basta sapere che è uno strumento utile di controllo durante lo sviluppo e che ci aiuterà a capire meglio alcuni concetti React quando affronteremo argomenti più avanzati.
+```jsx
+function ThemeProvider({ children }) {
+    const [theme, setTheme] = useState('light');
+
+    const value = { theme, setTheme };
+
+    return (
+        <ThemeContext value={value}>   {/* ← getta i dati nel canale */}
+            {children}
+        </ThemeContext>
+    );
+}
+```
+
+### Passo 3 — Pesca dal canale (useContext + custom hook)
+
+```jsx
+// hooks/useTheme.js
+function useTheme() {
+    const context = useContext(ThemeContext);
+
+    if (context === null) {
+        // Nessun Provider trovato a monte → errore chiaro in sviluppo
+        throw new Error('ThemeProvider non trovato a monte del componente.');
+    }
+
+    return context;
+}
+
+// In qualsiasi componente figlio:
+function ThemeButton() {
+    const { theme, toggleTheme } = useTheme(); // pesca dal canale
+    return <button onClick={toggleTheme}>{theme}</button>;
+}
+```
+
+---
+
+## Struttura del progetto
+
+```
+src/
+├── contexts/
+│   ├── ThemeContext.jsx    # Esempio semplice: tema chiaro/scuro + nome app
+│   └── ProductContext.jsx  # Esempio complesso: lista prodotti e carrello
+│
+├── hooks/
+│   ├── useTheme.js         # Pescatore per ThemeContext (con guard su null)
+│   └── useProducts.js      # Pescatore per ProductContext (con guard su null)
+│
+├── layouts/
+│   └── MainLayout.jsx      # Applica data-bs-theme a tutta la pagina
+│
+├── components/
+│   ├── Header.jsx          # Consuma ThemeContext E ProductContext
+│   └── ThemeButton.jsx     # Toggle chiaro/scuro
+│
+└── pages/
+    ├── Home.jsx            # Fetch prodotti → salva nel ProductContext
+    ├── ProductSingle.jsx   # Legge prodotti + addToCart dal ProductContext
+    └── NotFound.jsx        # 404
+```
+
+### Differenza tra i due contesti
+
+| | `ThemeContext` | `ProductContext` |
+|---|---|---|
+| **Complessità** | Semplice | Avanzato |
+| **Dati** | `theme`, `appName` | `products[]`, `cartProducts[]` |
+| **Logica** | `toggleTheme()` | `addToCart()` con merge qty |
+| **Consumatori** | Header, ThemeButton, MainLayout | Header, Home, ProductSingle |
+
+> `Header` consuma **entrambi** i context: dimostra che un componente può
+> pescare da più canali contemporaneamente.
+
+---
+
+## Eseguire il progetto
+
+```bash
+npm install
+npm run dev
+```
+
+I dati dei prodotti provengono dall'API pubblica [Fake Store API](https://fakestoreapi.com).
